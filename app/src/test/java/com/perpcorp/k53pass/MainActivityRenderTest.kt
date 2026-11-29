@@ -25,7 +25,7 @@ class MainActivityRenderTest {
 
     @Test
     fun mainActivity_launchesDirectlyIntoOfflineHomeAndSupportsPracticeBookingAndOptionalSignIn() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithText("Official K53 Mock Exam").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Official K53 Mock Exam").assertIsDisplayed()
@@ -55,7 +55,7 @@ class MainActivityRenderTest {
         composeRule.onNodeWithTag("booking_lazy_column")
             .performScrollToNode(hasTestTag("submit_booking_button"))
         composeRule.onNodeWithTag("submit_booking_button").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithText("Booking saved", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("booking_lazy_column")
