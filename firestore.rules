@@ -1,0 +1,166 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidVehicleCode(code) {
+      return code in ['CODE_1', 'CODE_2', 'CODE_3'];
+    }
+
+    function isValidSignCategory(cat) {
+      return cat in ['REGULATORY', 'WARNING', 'GUIDANCE', 'TEMPORARY', 'MARKINGS_SIGNALS'];
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             isValidVehicleCode(data.selectedCode) &&
+             data.displayName is string &&
+             data.displayName.size() <= 80 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTestAttempt(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             isValidVehicleCode(data.vehicleCode) &&
+             data.mode in ['MOCK_EXAM_68', 'QUICK_QUIZ'] &&
+             data.sectionFilter in ['ALL', 'RULES', 'SIGNS', 'CONTROLS'] &&
+             data.rulesCorrect is int && data.rulesCorrect >= 0 && data.rulesCorrect <= 30 &&
+             data.rulesTotal is int && data.rulesTotal >= 0 && data.rulesTotal <= 30 &&
+             data.rulesCorrect <= data.rulesTotal &&
+             data.signsCorrect is int && data.signsCorrect >= 0 && data.signsCorrect <= 30 &&
+             data.signsTotal is int && data.signsTotal >= 0 && data.signsTotal <= 30 &&
+             data.signsCorrect <= data.signsTotal &&
+             data.controlsCorrect is int && data.controlsCorrect >= 0 && data.controlsCorrect <= 15 &&
+             data.controlsTotal is int && data.controlsTotal >= 0 && data.controlsTotal <= 15 &&
+             data.controlsCorrect <= data.controlsTotal &&
+             data.totalCorrect is int && data.totalCorrect >= 0 && data.totalCorrect <= 68 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 68 &&
+             data.totalCorrect <= data.totalQuestions &&
+             data.passed is bool &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 7200 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSignMastery(data, userId, signId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.signId is string &&
+             data.signId == signId &&
+             data.signId.size() >= 1 && data.signId.size() <= 64 &&
+             isValidSignCategory(data.category) &&
+             data.status in ['LEARNING', 'MASTERED'] &&
+             data.reviewCount is int && data.reviewCount >= 1 && data.reviewCount <= 10000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId}/profile/{profileId} {
+      allow get: if isOwner(userId) && profileId == 'main';
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       profileId == 'main' &&
+                       incoming().keys().hasAll(['userId', 'selectedCode', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'selectedCode', 'displayName', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       profileId == 'main' &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['selectedCode', 'displayName', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && profileId == 'main';
+    }
+
+    match /users/{userId}/testAttempts/{attemptId} {
+      allow get: if isOwner(userId) && isValidId(attemptId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(attemptId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'vehicleCode', 'mode', 'sectionFilter',
+                         'rulesCorrect', 'rulesTotal', 'signsCorrect', 'signsTotal',
+                         'controlsCorrect', 'controlsTotal', 'totalCorrect', 'totalQuestions',
+                         'passed', 'durationSeconds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'vehicleCode', 'mode', 'sectionFilter',
+                         'rulesCorrect', 'rulesTotal', 'signsCorrect', 'signsTotal',
+                         'controlsCorrect', 'controlsTotal', 'totalCorrect', 'totalQuestions',
+                         'passed', 'durationSeconds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTestAttempt(incoming(), userId);
+
+      // Test attempts are immutable audit records of completed exams/quizzes
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(attemptId);
+    }
+
+    match /users/{userId}/signMastery/{signId} {
+      allow get: if isOwner(userId) && isValidId(signId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(signId) &&
+                       incoming().keys().hasAll(['userId', 'signId', 'category', 'status', 'reviewCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'signId', 'category', 'status', 'reviewCount', 'createdAt', 'updatedAt']) &&
+                       isValidSignMastery(incoming(), userId, signId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(signId) &&
+                       isValidSignMastery(incoming(), userId, signId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().signId == existing().signId &&
+                       incoming().category == existing().category &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewCount', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(signId);
+    }
+  }
+}

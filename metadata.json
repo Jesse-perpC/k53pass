@@ -1,0 +1,6 @@
+{
+  "name": "K53 Pass",
+  "description": "South African K53 learner's licence prep app with randomized 68-question mock exams, interactive road sign flashcards, instant score feedback, and cloud progress sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

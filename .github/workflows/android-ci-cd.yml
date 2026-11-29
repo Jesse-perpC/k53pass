@@ -1,0 +1,157 @@
+name: Android CI/CD — Build, Test & Release APK
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Optional release notes summary"
+        required: false
+        default: "Automated K53 Pass release build."
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build_test_and_release:
+    name: Test, Bump Version & Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Compute ascending version number
+        id: version
+        env:
+          VERSION_CODE_OFFSET: ${{ vars.VERSION_CODE_OFFSET || '0' }}
+        run: |
+          OFFSET="${VERSION_CODE_OFFSET:-0}"
+          if ! [[ "$OFFSET" =~ ^[0-9]+$ ]]; then
+            OFFSET=0
+          fi
+          NEXT_CODE=$(( OFFSET + GITHUB_RUN_NUMBER ))
+          NEXT_NAME="1.0.${NEXT_CODE}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+
+          echo "version_code=${NEXT_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${NEXT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "VERSION_CODE=${NEXT_CODE}"
+            echo "VERSION_NAME=${NEXT_NAME}"
+          } >> "$GITHUB_ENV"
+
+          echo "Resolved ascending build -> versionCode=${NEXT_CODE}, versionName=${NEXT_NAME}"
+
+      - name: Run unit & Robolectric UI tests
+        run: |
+          gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Prepare release signing keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${RUNNER_TEMP}/upload-release-key.jks"
+          if [ -n "$SECRET_KEYSTORE_B64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "$SECRET_KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+            STORE_PW="$SECRET_STORE_PASSWORD"
+            KEY_PW="$SECRET_KEY_PASSWORD"
+            echo "Using repository RELEASE_KEYSTORE_BASE64 secret for release signing."
+          else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 / passwords not configured; generating ephemeral CI release keystore (alias: upload). Configure repo secrets before Play Store distribution."
+            STORE_PW="ci-k53pass-${GITHUB_RUN_ID}"
+            KEY_PW="ci-k53pass-${GITHUB_RUN_ID}"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -alias upload \
+              -storepass "$STORE_PW" \
+              -keypass "$KEY_PW" \
+              -dname "CN=K53 Pass CI, OU=Mobile, O=PerpCorp, C=ZA"
+          fi
+
+          {
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}"
+            echo "STORE_PASSWORD=${STORE_PW}"
+            echo "KEY_PASSWORD=${KEY_PW}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed Release APK
+        run: |
+          gradle :app:assembleRelease \
+            -PVERSION_CODE="${{ steps.version.outputs.version_code }}" \
+            -PVERSION_NAME="${{ steps.version.outputs.version_name }}" \
+            --no-daemon
+
+      - name: Package versioned Release APK
+        id: package_apk
+        run: |
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$RAW_APK" ]; then
+            echo "::error::Expected release APK not found at $RAW_APK"
+            exit 1
+          fi
+          OUT_DIR="${RUNNER_TEMP}/release-artifacts"
+          mkdir -p "$OUT_DIR"
+          APK_NAME="k53-pass-v${{ steps.version.outputs.version_name }}-vc${{ steps.version.outputs.version_code }}.apk"
+          cp "$RAW_APK" "${OUT_DIR}/${APK_NAME}"
+          sha256sum "${OUT_DIR}/${APK_NAME}" > "${OUT_DIR}/${APK_NAME}.sha256"
+          echo "apk_path=${OUT_DIR}/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha_path=${OUT_DIR}/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Release APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: k53-pass-v${{ steps.version.outputs.version_name }}-vc${{ steps.version.outputs.version_code }}
+          path: |
+            ${{ steps.package_apk.outputs.apk_path }}
+            ${{ steps.package_apk.outputs.sha_path }}
+          retention-days: 30
+
+      - name: Publish GitHub Release on push
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version_name }}-vc${{ steps.version.outputs.version_code }}
+          name: K53 Pass v${{ steps.version.outputs.version_name }} (Build ${{ steps.version.outputs.version_code }})
+          prerelease: ${{ github.ref_name != 'main' && github.ref_name != 'master' }}
+          generate_release_notes: true
+          body: |
+            Automated signed Release APK for **K53 Pass** (`com.perpcorp.k53pass`).
+
+            - **Version Name:** `${{ steps.version.outputs.version_name }}`
+            - **Version Code:** `${{ steps.version.outputs.version_code }}`
+            - **Commit:** `${{ steps.version.outputs.short_sha }}`
+            - **Branch:** `${{ github.ref_name }}`
+          files: |
+            ${{ steps.package_apk.outputs.apk_path }}
+            ${{ steps.package_apk.outputs.sha_path }}

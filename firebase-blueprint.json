@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner's active K53 vehicle code preference and profile settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching document path owner."
+        },
+        "selectedCode": {
+          "type": "string",
+          "enum": ["CODE_1", "CODE_2", "CODE_3"],
+          "description": "Active South African K53 licence class."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the dashboard header."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "selectedCode", "displayName", "createdAt", "updatedAt"]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Completed K53 mock exam or quick quiz attempt with section-by-section score breakdown.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID."
+        },
+        "vehicleCode": {
+          "type": "string",
+          "enum": ["CODE_1", "CODE_2", "CODE_3"],
+          "description": "Target K53 licence code for this attempt."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["MOCK_EXAM_68", "QUICK_QUIZ"],
+          "description": "Exam simulation or quick topic quiz mode."
+        },
+        "sectionFilter": {
+          "type": "string",
+          "enum": ["ALL", "RULES", "SIGNS", "CONTROLS"],
+          "description": "Section covered in this attempt."
+        },
+        "rulesCorrect": {
+          "type": "integer",
+          "description": "Correct answers in Rules of the Road."
+        },
+        "rulesTotal": {
+          "type": "integer",
+          "description": "Total questions in Rules of the Road."
+        },
+        "signsCorrect": {
+          "type": "integer",
+          "description": "Correct answers in Road Traffic Signs, Signals and Markings."
+        },
+        "signsTotal": {
+          "type": "integer",
+          "description": "Total questions in Road Traffic Signs, Signals and Markings."
+        },
+        "controlsCorrect": {
+          "type": "integer",
+          "description": "Correct answers in Vehicle Controls."
+        },
+        "controlsTotal": {
+          "type": "integer",
+          "description": "Total questions in Vehicle Controls."
+        },
+        "totalCorrect": {
+          "type": "integer",
+          "description": "Combined correct answers."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total questions answered in the attempt."
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "True only when every included K53 section meets its independent pass mark."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Elapsed duration in seconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "vehicleCode",
+        "mode",
+        "sectionFilter",
+        "rulesCorrect",
+        "rulesTotal",
+        "signsCorrect",
+        "signsTotal",
+        "controlsCorrect",
+        "controlsTotal",
+        "totalCorrect",
+        "totalQuestions",
+        "passed",
+        "durationSeconds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SignMastery": {
+      "title": "SignMastery",
+      "description": "Per-sign flashcard mastery state and review counter.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID."
+        },
+        "signId": {
+          "type": "string",
+          "description": "Canonical road sign identifier matching the document ID."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["REGULATORY", "WARNING", "GUIDANCE", "TEMPORARY", "MARKINGS_SIGNALS"],
+          "description": "SARTSM road sign category."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["LEARNING", "MASTERED"],
+          "description": "Current flashcard mastery status."
+        },
+        "reviewCount": {
+          "type": "integer",
+          "description": "Number of times the learner reviewed this flashcard."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "signId", "category", "status", "reviewCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User's K53 vehicle code selection and profile preferences."
+    },
+    "/users/{userId}/testAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TestAttempt" },
+      "description": "Historical K53 mock exam and quick quiz attempts."
+    },
+    "/users/{userId}/signMastery/{signId}": {
+      "schema": { "$ref": "#/entities/SignMastery" },
+      "description": "Road sign flashcard mastery states."
+    }
+  }
+}

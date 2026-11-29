@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">K53 Pass</string>
+    <string name="tagline_subtitle">South African Learner\'s Licence Prep</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_practice">Tests</string>
+    <string name="nav_flashcards">Signs</string>
+    <string name="nav_progress">Progress</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="mock_exam_title">Official 68-Question Mock</string>
+    <string name="quick_quiz_title">Quick Topic Quiz</string>
+    <string name="k53_pass_rule_note">All 3 sections must pass independently: Rules ≥22/30, Signs ≥23/30, Controls ≥6/8</string>
+</resources>
