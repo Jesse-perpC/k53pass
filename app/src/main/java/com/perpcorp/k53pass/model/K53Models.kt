@@ -245,6 +245,114 @@ data class SignMastery(
     fun categoryEnum(): SignCategory = SignCategory.fromWire(category)
 }
 
+enum class BookingType(
+    val wireValue: String,
+    val title: String,
+    val subtitle: String
+) {
+    LEARNER_CLASS(
+        wireValue = "LEARNER_CLASS",
+        title = "Learner's Theory Class",
+        subtitle = "Classroom K53 rules, road signs & exam coaching"
+    ),
+    YARD_PRACTICE(
+        wireValue = "YARD_PRACTICE",
+        title = "K53 Yard Practice",
+        subtitle = "Pre-trip inspection, incline start, alley docking & 3-point turn"
+    ),
+    ROAD_DRIVING(
+        wireValue = "ROAD_DRIVING",
+        title = "On-Road Driving Lesson",
+        subtitle = "K53 observation system, lane discipline & city/freeway driving"
+    ),
+    FULL_PACKAGE(
+        wireValue = "FULL_PACKAGE",
+        title = "Full K53 Prep Package",
+        subtitle = "Combined learner coaching, yard drills & DLTC road-test prep"
+    );
+
+    companion object {
+        fun fromWire(raw: String?): BookingType =
+            entries.firstOrNull { it.wireValue == raw } ?: YARD_PRACTICE
+    }
+}
+
+enum class TransmissionType(val wireValue: String, val label: String) {
+    MANUAL("MANUAL", "Manual"),
+    AUTOMATIC("AUTOMATIC", "Automatic");
+
+    companion object {
+        fun fromWire(raw: String?): TransmissionType =
+            entries.firstOrNull { it.wireValue == raw } ?: MANUAL
+    }
+}
+
+enum class BookingStatus(val wireValue: String, val label: String) {
+    REQUESTED("REQUESTED", "Requested"),
+    CONFIRMED("CONFIRMED", "Confirmed"),
+    COMPLETED("COMPLETED", "Completed"),
+    CANCELLED("CANCELLED", "Cancelled");
+
+    companion object {
+        fun fromWire(raw: String?): BookingStatus =
+            entries.firstOrNull { it.wireValue == raw } ?: REQUESTED
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class DrivingBooking(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val learnerName: String = "",
+    val phoneNumber: String = "",
+    val vehicleCode: String = VehicleCode.CODE_2.wireValue,
+    val bookingType: String = BookingType.YARD_PRACTICE.wireValue,
+    val transmission: String = TransmissionType.MANUAL.wireValue,
+    val preferredDate: String = "",
+    val timeSlot: String = "",
+    val pickupSuburb: String = "",
+    val notes: String = "",
+    val status: String = BookingStatus.REQUESTED.wireValue,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun vehicleCodeEnum(): VehicleCode = VehicleCode.fromWire(vehicleCode)
+    fun bookingTypeEnum(): BookingType = BookingType.fromWire(bookingType)
+    fun transmissionEnum(): TransmissionType = TransmissionType.fromWire(transmission)
+    fun statusEnum(): BookingStatus = BookingStatus.fromWire(status)
+}
+
+object KasiDrivingSchoolInfo {
+    const val SCHOOL_NAME = "Kasi Driving School"
+    const val FACEBOOK_URL =
+        "https://www.facebook.com/KasiDrivingSchool/?wtsid=rdr_0pgnAFgVzRALsNE82&from_intent_redirect=1"
+
+    val TIME_SLOTS: List<String> = listOf(
+        "07:30 - 09:00",
+        "09:30 - 11:00",
+        "11:30 - 13:00",
+        "14:00 - 15:30",
+        "16:00 - 17:30"
+    )
+
+    fun formatShareMessage(booking: DrivingBooking): String = buildString {
+        appendLine("Hi $SCHOOL_NAME! I'd like to book driving instruction:")
+        appendLine("• Learner: ${booking.learnerName}")
+        appendLine("• Phone: ${booking.phoneNumber}")
+        appendLine("• Licence Code: ${booking.vehicleCodeEnum().title} (${booking.vehicleCodeEnum().shortLabel})")
+        appendLine("• Session: ${booking.bookingTypeEnum().title}")
+        appendLine("• Transmission: ${booking.transmissionEnum().label}")
+        appendLine("• Preferred Date: ${booking.preferredDate}")
+        appendLine("• Time Slot: ${booking.timeSlot}")
+        appendLine("• Pickup / Area: ${booking.pickupSuburb}")
+        if (booking.notes.isNotBlank()) {
+            appendLine("• Notes: ${booking.notes}")
+        }
+        append("Booking Ref: ${booking.id.take(8).uppercase()}")
+    }
+}
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>

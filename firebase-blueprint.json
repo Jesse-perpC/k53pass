@@ -164,6 +164,86 @@
         }
       },
       "required": ["userId", "signId", "category", "status", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "DrivingBooking": {
+      "title": "DrivingBooking",
+      "description": "Scheduled driving practice or instruction booking with Kasi Driving School.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching document path owner."
+        },
+        "learnerName": {
+          "type": "string",
+          "description": "Learner's full name (2-80 chars)."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "South African contact / WhatsApp number (7-20 chars)."
+        },
+        "vehicleCode": {
+          "type": "string",
+          "enum": ["CODE_1", "CODE_2", "CODE_3"],
+          "description": "Target K53 licence code."
+        },
+        "bookingType": {
+          "type": "string",
+          "enum": ["LEARNER_CLASS", "YARD_PRACTICE", "ROAD_DRIVING", "FULL_PACKAGE"],
+          "description": "Requested training or driving practice session type."
+        },
+        "transmission": {
+          "type": "string",
+          "enum": ["MANUAL", "AUTOMATIC"],
+          "description": "Preferred vehicle transmission."
+        },
+        "preferredDate": {
+          "type": "string",
+          "description": "Preferred session date in YYYY-MM-DD format."
+        },
+        "timeSlot": {
+          "type": "string",
+          "description": "Preferred session time slot."
+        },
+        "pickupSuburb": {
+          "type": "string",
+          "description": "Pickup suburb or preferred DLTC testing ground."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes for the instructor (max 240 chars)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["REQUESTED", "CONFIRMED", "COMPLETED", "CANCELLED"],
+          "description": "Current booking lifecycle status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "learnerName",
+        "phoneNumber",
+        "vehicleCode",
+        "bookingType",
+        "transmission",
+        "preferredDate",
+        "timeSlot",
+        "pickupSuburb",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -178,6 +258,10 @@
     "/users/{userId}/signMastery/{signId}": {
       "schema": { "$ref": "#/entities/SignMastery" },
       "description": "Road sign flashcard mastery states."
+    },
+    "/users/{userId}/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/DrivingBooking" },
+      "description": "Driving instruction and practice bookings with Kasi Driving School."
     }
   }
 }

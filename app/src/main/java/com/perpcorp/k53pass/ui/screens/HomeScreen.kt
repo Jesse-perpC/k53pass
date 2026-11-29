@@ -20,9 +20,11 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Traffic
@@ -61,6 +63,7 @@ fun HomeScreen(
     onStartMockExam: (VehicleCode) -> Unit,
     onStartQuickQuiz: (VehicleCode, K53Section) -> Unit,
     onOpenFlashcards: () -> Unit,
+    onOpenBooking: () -> Unit,
     onOpenCloudSync: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -458,6 +461,81 @@ fun HomeScreen(
                                     .testTag("home_open_flashcards_button")
                             ) {
                                 Text("Study")
+                            }
+                        }
+                    }
+                }
+
+                // Kasi Driving School Booking Card
+                item {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.School,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column {
+                                    Text(
+                                        text = "Kasi Driving School",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    val upcomingCount = summary.bookings.count {
+                                        it.status == "REQUESTED" || it.status == "CONFIRMED"
+                                    }
+                                    Text(
+                                        text = if (upcomingCount > 0) {
+                                            "$upcomingCount active practice/lesson booking${if (upcomingCount == 1) "" else "s"}"
+                                        } else {
+                                            "Book yard practice & on-road driving lessons"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Button(
+                                onClick = onOpenBooking,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_open_booking_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EventAvailable,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Book")
                             }
                         }
                     }

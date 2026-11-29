@@ -29,9 +29,10 @@ Every screen, database table, vector road sign, exam rule, and sync path in **K5
 | **Mock Exam & Quiz Engine** | `PracticeSessionViewModel.kt` | **68-question timed exam** (60 min countdown, auto-submit on expiry, question navigator grid, flag-for-review) + **Quick Topic Quizzes** with locked instant explanations. |
 | **Authentic K53 Scoring** | `K53Models.kt` & `ScoreResultScreen.kt` | Enforces **independent section pass marks**: Rules ≥22/30, Signs ≥23/30, Controls ≥6/8. Failing one section fails the sitting, with mistake-only answer filtering. |
 | **SARTSM Vector Signs** | `RoadSignCanvas.kt` & `K53SignBank.kt` | **32 custom Compose `Canvas` road signs** (Regulatory, Warning, Guidance, Temporary, Road Markings & Signals) with 3D flip flashcards and grid reference view. |
-| **Offline-First Room DB** | `K53LocalDatabase.kt` | Local SQLite storage (`local_profile`, `local_test_attempts`, `local_sign_mastery`) so the entire app works immediately with no login required. |
-| **Optional Cloud Backup** | `ProgressSyncRepository.kt` & `GoogleAuthHelper.kt` | Google Sign-In via Jetpack `CredentialManager` (`GetSignInWithGoogleOption`), automatic offline-to-Firestore backfill on sign-in, and strict owner-only `firestore.rules`. |
-| **Adaptive Compose UI** | `MainActivity.kt` & `ui/screens/*` | Edge-to-edge M3 theme, `NavigationBar` on phones and `NavigationRail` on ≥600dp tablets/foldables, custom typography & adaptive launcher icon. |
+| **Driving School Booking** | `BookingScreen.kt` & `K53Models.kt` | Book **Kasi Driving School** learner classes, yard practice & road-driving lessons (Code 1/2/3, Manual/Auto, Material 3 `DatePickerDialog`, time slots) with direct [Facebook Page](https://www.facebook.com/KasiDrivingSchool/?wtsid=rdr_0pgnAFgVzRALsNE82&from_intent_redirect=1) + Android Sharesheet handoff. |
+| **Offline-First Room DB** | `K53LocalDatabase.kt` | Local SQLite v2 storage (`local_profile`, `local_test_attempts`, `local_sign_mastery`, `local_bookings`) with `MIGRATION_1_2` so the entire app works offline with no login required. |
+| **Optional Cloud Backup** | `ProgressSyncRepository.kt` & `GoogleAuthHelper.kt` | Google Sign-In via Jetpack `CredentialManager` (`GetSignInWithGoogleOption`), automatic offline-to-Firestore backfill (`profile`, `testAttempts`, `signMastery`, `bookings`), and strict owner-only `firestore.rules`. |
+| **Adaptive Compose UI** | `MainActivity.kt` & `ui/screens/*` | Edge-to-edge M3 theme, 5-tab `NavigationBar` on phones and `NavigationRail` on ≥600dp tablets/foldables, custom typography & adaptive launcher icon. |
 
 </details>
 
@@ -94,7 +95,7 @@ Test yourself directly in this README — expand each question to reveal the ans
 
 ```mermaid
 flowchart TB
-    UI["Jetpack Compose M3 Screens<br/>(Home, TestsHub, PracticeSession, ScoreResult, Flashcards, Progress)"]
+    UI["Jetpack Compose M3 Screens<br/>(Home, TestsHub, PracticeSession, ScoreResult, Flashcards, Booking, Progress)"]
     VM["ViewModels & StateFlow<br/>(DashboardViewModel, PracticeSessionViewModel)"]
     REPO["ProgressSyncRepository<br/>(Offline-First + Sync Coordinator)"]
     BANK["Offline Banks<br/>(98 Questions + 32 Canvas Signs)"]
@@ -136,6 +137,7 @@ app/src/main/java/com/perpcorp/k53pass/
 │   │   ├── PracticeSessionScreen.kt     # Exam timer, navigator sheet, flagging & instant feedback
 │   │   ├── ScoreResultScreen.kt         # Section pass/fail breakdown & mistake filter
 │   │   ├── FlashcardsScreen.kt          # 3D flip deck & grid sign reference
+│   │   ├── BookingScreen.kt             # Kasi Driving School practice & lesson booking + Facebook/Share handoff
 │   │   └── ProgressScreen.kt            # History, stats, delete confirmation & optional cloud sync
 │   └── theme/                           # Material 3 colors, shapes, bundled Google Fonts
 └── viewmodel/

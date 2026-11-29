@@ -5,9 +5,12 @@ import android.util.Log
 import com.perpcorp.k53pass.R
 import com.perpcorp.k53pass.data.local.K53LocalDao
 import com.perpcorp.k53pass.data.local.K53LocalDatabase
+import com.perpcorp.k53pass.data.local.LocalBookingEntity
 import com.perpcorp.k53pass.data.local.LocalProfileEntity
 import com.perpcorp.k53pass.data.local.LocalSignMasteryEntity
 import com.perpcorp.k53pass.data.local.LocalTestAttemptEntity
+import com.perpcorp.k53pass.model.BookingStatus
+import com.perpcorp.k53pass.model.DrivingBooking
 import com.perpcorp.k53pass.model.MasteryStatus
 import com.perpcorp.k53pass.model.RoadSign
 import com.perpcorp.k53pass.model.SignMastery
@@ -427,6 +430,201 @@ class ProgressSyncRepository(
         }
     }
 
+    fun observeBookings(userId: String?): Flow<List<DrivingBooking>> {
+        if (userId.isNullOrBlank() || db == null) {
+            return localDao.observeBookings().map { entities -> entities.map { it.toDomain() } }
+        }
+        val path = "users/$userId/bookings"
+        return db.collection("users")
+            .document(userId)
+            .collection("bookings")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(DrivingBooking::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val exceptionToLog = firestoreError ?: (error as? Exception)
+                if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
+                    handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                }
+                throw error
+            }
+    }
+
+    suspend fun createBooking(userId: String?, booking: DrivingBooking): Result<SaveAttemptOutcome> {
+        val safeName = booking.learnerName.trim().take(80)
+        val safePhone = booking.phoneNumber.trim().take(20)
+        val safeDate = booking.preferredDate.trim()
+        val safeTimeSlot = booking.timeSlot.trim().take(40)
+        val safeSuburb = booking.pickupSuburb.trim().take(80)
+        val safeNotes = booking.notes.trim().take(240)
+        val safeCode = booking.vehicleCodeEnum().wireValue
+        val safeType = booking.bookingTypeEnum().wireValue
+        val safeTransmission = booking.transmissionEnum().wireValue
+
+        try {
+            require(safeName.length >= 2) { "Please enter the learner's full name (at least 2 characters)." }
+            require(safePhone.length >= 7) { "Please enter a valid phone number (at least 7 digits)." }
+            require(safeDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) { "Please select a preferred booking date." }
+            require(safeTimeSlot.length >= 3) { "Please select a preferred time slot." }
+            require(safeSuburb.length >= 2) { "Please enter your pickup area or township/suburb." }
+        } catch (e: IllegalArgumentException) {
+            return Result.failure(e)
+        }
+
+        if (userId.isNullOrBlank() || db == null) {
+            return try {
+                val localId = UUID.randomUUID().toString()
+                val now = System.currentTimeMillis()
+                localDao.upsertBooking(
+                    LocalBookingEntity(
+                        id = localId,
+                        learnerName = safeName,
+                        phoneNumber = safePhone,
+                        vehicleCode = safeCode,
+                        bookingType = safeType,
+                        transmission = safeTransmission,
+                        preferredDate = safeDate,
+                        timeSlot = safeTimeSlot,
+                        pickupSuburb = safeSuburb,
+                        notes = safeNotes,
+                        status = BookingStatus.REQUESTED.wireValue,
+                        createdAtMillis = now,
+                        updatedAtMillis = now,
+                        syncedToCloud = false
+                    )
+                )
+                Result.success(SaveAttemptOutcome(id = localId, savedToCloud = false))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+        var path = "users/$userId/bookings"
+        return try {
+            requireUserId(userId)
+            val docRef = db.collection("users").document(userId).collection("bookings").document()
+            path = docRef.path
+            val payload = mapOf(
+                "userId" to userId,
+                "learnerName" to safeName,
+                "phoneNumber" to safePhone,
+                "vehicleCode" to safeCode,
+                "bookingType" to safeType,
+                "transmission" to safeTransmission,
+                "preferredDate" to safeDate,
+                "timeSlot" to safeTimeSlot,
+                "pickupSuburb" to safeSuburb,
+                "notes" to safeNotes,
+                "status" to BookingStatus.REQUESTED.wireValue,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val synced = withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+                docRef.set(payload).await()
+                true
+            } ?: false
+            Result.success(SaveAttemptOutcome(id = docRef.id, savedToCloud = synced))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelBooking(userId: String?, bookingId: String): Result<Unit> {
+        if (userId.isNullOrBlank() || db == null) {
+            return try {
+                require(bookingId.isNotBlank()) { "Booking ID cannot be blank." }
+                localDao.updateBookingStatus(
+                    id = bookingId,
+                    status = BookingStatus.CANCELLED.wireValue,
+                    updatedAtMillis = System.currentTimeMillis(),
+                    synced = false
+                )
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+        val path = "users/$userId/bookings/$bookingId"
+        return try {
+            requireUserId(userId)
+            require(bookingId.matches(Regex("^[a-zA-Z0-9_\\-]+$"))) { "Invalid booking ID." }
+            localDao.updateBookingStatus(
+                id = bookingId,
+                status = BookingStatus.CANCELLED.wireValue,
+                updatedAtMillis = System.currentTimeMillis(),
+                synced = true
+            )
+            withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+                db.collection("users")
+                    .document(userId)
+                    .collection("bookings")
+                    .document(bookingId)
+                    .update(
+                        mapOf(
+                            "status" to BookingStatus.CANCELLED.wireValue,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    .await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteBooking(userId: String?, bookingId: String): Result<Unit> {
+        if (userId.isNullOrBlank() || db == null) {
+            return try {
+                require(bookingId.isNotBlank()) { "Booking ID cannot be blank." }
+                localDao.deleteBookingById(bookingId)
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+        val path = "users/$userId/bookings/$bookingId"
+        return try {
+            requireUserId(userId)
+            require(bookingId.matches(Regex("^[a-zA-Z0-9_\\-]+$"))) { "Invalid booking ID." }
+            localDao.deleteBookingById(bookingId)
+            withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+                db.collection("users")
+                    .document(userId)
+                    .collection("bookings")
+                    .document(bookingId)
+                    .delete()
+                    .await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     private suspend fun syncPendingOfflineDataToCloud(userId: String) {
         val firestore = db ?: return
         try {
@@ -515,6 +713,67 @@ class ProgressSyncRepository(
                     if (completed) {
                         localDao.markSignMasterySynced(localSign.signId)
                     }
+                }
+            }
+
+            val unsyncedBookings = localDao.getUnsyncedBookings()
+            for (localBooking in unsyncedBookings) {
+                if (!localBooking.id.matches(Regex("^[a-zA-Z0-9_\\-]+$"))) continue
+                if (!localBooking.preferredDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) continue
+                val docRef = firestore.collection("users")
+                    .document(userId)
+                    .collection("bookings")
+                    .document(localBooking.id)
+                val existingBooking = withTimeoutOrNull(CLOUD_TIMEOUT_MS) { docRef.get().await() }
+                val completed = if (existingBooking == null || !existingBooking.exists()) {
+                    val createdOk = withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+                        docRef.set(
+                            mapOf(
+                                "userId" to userId,
+                                "learnerName" to localBooking.learnerName.trim().take(80),
+                                "phoneNumber" to localBooking.phoneNumber.trim().take(20),
+                                "vehicleCode" to VehicleCode.fromWire(localBooking.vehicleCode).wireValue,
+                                "bookingType" to localBooking.bookingType,
+                                "transmission" to localBooking.transmission,
+                                "preferredDate" to localBooking.preferredDate,
+                                "timeSlot" to localBooking.timeSlot.trim().take(40),
+                                "pickupSuburb" to localBooking.pickupSuburb.trim().take(80),
+                                "notes" to localBooking.notes.trim().take(240),
+                                "status" to BookingStatus.REQUESTED.wireValue,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                        true
+                    } ?: false
+                    if (createdOk && localBooking.status == BookingStatus.CANCELLED.wireValue) {
+                        withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+                            docRef.update(
+                                mapOf(
+                                    "status" to BookingStatus.CANCELLED.wireValue,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                            true
+                        } ?: false
+                    } else {
+                        createdOk
+                    }
+                } else if (localBooking.status == BookingStatus.CANCELLED.wireValue) {
+                    withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+                        docRef.update(
+                            mapOf(
+                                "status" to BookingStatus.CANCELLED.wireValue,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                        true
+                    } ?: false
+                } else {
+                    true
+                }
+                if (completed) {
+                    localDao.markBookingSynced(localBooking.id)
                 }
             }
         } catch (e: CancellationException) {

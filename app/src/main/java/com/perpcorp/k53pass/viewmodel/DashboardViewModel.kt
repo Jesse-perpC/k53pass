@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.perpcorp.k53pass.data.K53SignBank
 import com.perpcorp.k53pass.data.ProgressSyncRepository
+import com.perpcorp.k53pass.model.BookingStatus
+import com.perpcorp.k53pass.model.DrivingBooking
 import com.perpcorp.k53pass.model.MasteryStatus
 import com.perpcorp.k53pass.model.RoadSign
 import com.perpcorp.k53pass.model.SignMastery
@@ -29,6 +31,7 @@ data class DashboardSummary(
     val selectedCode: VehicleCode,
     val attempts: List<TestAttempt>,
     val masteryMap: Map<String, SignMastery>,
+    val bookings: List<DrivingBooking>,
     val examsPassedCount: Int,
     val totalTestsCount: Int,
     val rulesAccuracyPct: Int?,
@@ -57,8 +60,9 @@ class DashboardViewModel(
     val dashboardState: StateFlow<UiState<DashboardSummary>> = combine(
         repository.observeProfile(currentUserId),
         repository.observeTestAttempts(currentUserId),
-        repository.observeSignMastery(currentUserId)
-    ) { profile, attempts, masteryMap ->
+        repository.observeSignMastery(currentUserId),
+        repository.observeBookings(currentUserId)
+    ) { profile, attempts, masteryMap, bookings ->
         val selectedCode = profile?.vehicleCodeEnum() ?: VehicleCode.CODE_2
         val codeAttempts = attempts.filter { it.vehicleCodeEnum() == selectedCode }
         val statsSource = if (codeAttempts.isNotEmpty()) codeAttempts else attempts
@@ -90,6 +94,7 @@ class DashboardViewModel(
                 selectedCode = selectedCode,
                 attempts = attempts,
                 masteryMap = masteryMap,
+                bookings = bookings,
                 examsPassedCount = attempts.count { it.passed },
                 totalTestsCount = attempts.size,
                 rulesAccuracyPct = rulesPct,
@@ -140,6 +145,47 @@ class DashboardViewModel(
             if (result.isFailure) {
                 _transientMessage.value = result.exceptionOrNull()?.localizedMessage
                     ?: "Could not delete attempt."
+            }
+        }
+    }
+
+    fun createBooking(booking: DrivingBooking, onSaved: (DrivingBooking) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = repository.createBooking(currentUserId, booking)
+            result.fold(
+                onSuccess = { outcome ->
+                    _transientMessage.value = if (outcome.savedToCloud) {
+                        "Booking saved & synced! Send details to Kasi Driving School to confirm your slot."
+                    } else {
+                        "Booking saved on device! Use 'Send via Facebook' or 'Share' to send it to Kasi Driving School."
+                    }
+                    onSaved(booking.copy(id = outcome.id, status = BookingStatus.REQUESTED.wireValue))
+                },
+                onFailure = { error ->
+                    _transientMessage.value = error.localizedMessage ?: "Could not save booking."
+                }
+            )
+        }
+    }
+
+    fun cancelBooking(bookingId: String) {
+        viewModelScope.launch {
+            val result = repository.cancelBooking(currentUserId, bookingId)
+            if (result.isSuccess) {
+                _transientMessage.value = "Booking marked as cancelled."
+            } else {
+                _transientMessage.value = result.exceptionOrNull()?.localizedMessage
+                    ?: "Could not cancel booking."
+            }
+        }
+    }
+
+    fun deleteBooking(bookingId: String) {
+        viewModelScope.launch {
+            val result = repository.deleteBooking(currentUserId, bookingId)
+            if (result.isFailure) {
+                _transientMessage.value = result.exceptionOrNull()?.localizedMessage
+                    ?: "Could not remove booking."
             }
         }
     }

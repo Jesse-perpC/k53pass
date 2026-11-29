@@ -235,3 +235,87 @@ test("SignMastery: owner create, partial update, and list succeed; invalid categ
     })
   );
 });
+
+test("DrivingBooking: owner create, list query, and cancel update succeed; forged status, bad date, and cross-user fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const created = new Date(Date.now() - 4000);
+
+  const bookingRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookings").doc("booking_001");
+  await assertSucceeds(
+    bookingRef.set({
+      userId: ALICE_UID,
+      learnerName: "Thabo Mokoena",
+      phoneNumber: "0793010675",
+      vehicleCode: "CODE_2",
+      bookingType: "YARD_PRACTICE",
+      transmission: "MANUAL",
+      preferredDate: "2026-12-05",
+      timeSlot: "08:00 - 09:30",
+      pickupSuburb: "Soweto",
+      notes: "Focus on alley docking",
+      status: "REQUESTED",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // List query matching Kotlin repository
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("bookings").orderBy("createdAt", "desc").get()
+  );
+
+  // Owner can cancel their booking
+  await assertSucceeds(
+    bookingRef.update({
+      status: "CANCELLED",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject creating a booking pre-marked CONFIRMED
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("bookings").doc("booking_002").set({
+      userId: ALICE_UID,
+      learnerName: "Thabo Mokoena",
+      phoneNumber: "0793010675",
+      vehicleCode: "CODE_2",
+      bookingType: "ROAD_DRIVING",
+      transmission: "MANUAL",
+      preferredDate: "2026-12-06",
+      timeSlot: "10:00 - 11:30",
+      pickupSuburb: "Soweto",
+      notes: "",
+      status: "CONFIRMED",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Reject invalid date format
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("bookings").doc("booking_003").set({
+      userId: ALICE_UID,
+      learnerName: "Thabo Mokoena",
+      phoneNumber: "0793010675",
+      vehicleCode: "CODE_2",
+      bookingType: "ROAD_DRIVING",
+      transmission: "MANUAL",
+      preferredDate: "05/12/2026",
+      timeSlot: "10:00 - 11:30",
+      pickupSuburb: "Soweto",
+      notes: "",
+      status: "REQUESTED",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Reject unauthenticated and cross-user access
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("bookings").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("bookings").doc("booking_001").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("bookings").doc("booking_001").delete()
+  );
+});

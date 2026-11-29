@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Style
@@ -61,6 +63,7 @@ import com.perpcorp.k53pass.data.ProgressSyncRepository
 import com.perpcorp.k53pass.model.PracticeMode
 import com.perpcorp.k53pass.model.UiState
 import com.perpcorp.k53pass.model.VehicleCode
+import com.perpcorp.k53pass.ui.screens.BookingScreen
 import com.perpcorp.k53pass.ui.screens.FlashcardsScreen
 import com.perpcorp.k53pass.ui.screens.HomeScreen
 import com.perpcorp.k53pass.ui.screens.PracticeSessionScreen
@@ -111,6 +114,7 @@ private enum class MainTab(
     HOME(R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
     TESTS(R.string.nav_practice, Icons.Filled.Quiz, Icons.Outlined.Quiz, "nav_tests"),
     SIGNS(R.string.nav_flashcards, Icons.Filled.Style, Icons.Outlined.Style, "nav_signs"),
+    BOOK(R.string.nav_book, Icons.Filled.EventAvailable, Icons.Outlined.EventAvailable, "nav_book"),
     PROGRESS(R.string.nav_progress, Icons.Filled.BarChart, Icons.Outlined.BarChart, "nav_progress")
 }
 
@@ -237,6 +241,7 @@ private fun MainAppContent(
 
     val selectedCode = (dashboardState as? UiState.Success)?.data?.selectedCode ?: VehicleCode.CODE_2
     val masteryMap = (dashboardState as? UiState.Success)?.data?.masteryMap ?: emptyMap()
+    val bookings = (dashboardState as? UiState.Success)?.data?.bookings ?: emptyList()
     val isSignedIn = !currentUserId.isNullOrBlank()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -312,6 +317,7 @@ private fun MainAppContent(
                                 onStartMockExam = practiceViewModel::startMockExam,
                                 onStartQuickQuiz = practiceViewModel::startQuickQuiz,
                                 onOpenFlashcards = { currentTab = MainTab.SIGNS },
+                                onOpenBooking = { currentTab = MainTab.BOOK },
                                 onOpenCloudSync = {
                                     if (isSignedIn) {
                                         currentTab = MainTab.PROGRESS
@@ -331,6 +337,15 @@ private fun MainAppContent(
                             MainTab.SIGNS -> FlashcardsScreen(
                                 masteryMap = masteryMap,
                                 onRecordReview = dashboardViewModel::recordSignReview
+                            )
+
+                            MainTab.BOOK -> BookingScreen(
+                                selectedCode = selectedCode,
+                                userDisplayName = userDisplayName,
+                                bookings = bookings,
+                                onCreateBooking = dashboardViewModel::createBooking,
+                                onCancelBooking = dashboardViewModel::cancelBooking,
+                                onDeleteBooking = dashboardViewModel::deleteBooking
                             )
 
                             MainTab.PROGRESS -> ProgressScreen(
