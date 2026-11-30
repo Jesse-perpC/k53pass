@@ -1,25 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Data extraction rules (API 31+). `<exclude>` is only valid inside an included path, so the
+  domains are included rather than selectively excluded: all K53 progress lives in the Room
+  database plus a few preferences, and dropping them would leave nothing to restore.
+-->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Include shared preferences for backup -->
+        <include domain="database" path="." />
         <include domain="sharedpref" path="." />
-        <!-- Exclude sensitive data if any -->
-        <exclude domain="sharedpref" path="device.xml" />
-        <!-- Exclude the local Room database file from cloud backup (it has its own sync) -->
-        <exclude domain="database" path="k53_pass_offline.db" />
-        <exclude domain="database" path="k53_pass_offline.db-journal" />
-        <exclude domain="database" path="k53_pass_offline.db-shm" />
-        <exclude domain="database" path="k53_pass_offline.db-wal" />
     </cloud-backup>
     <device-transfer>
-        <!-- Include shared preferences for device transfer -->
+        <include domain="database" path="." />
         <include domain="sharedpref" path="." />
-        <!-- Exclude sensitive data if any -->
-        <exclude domain="sharedpref" path="device.xml" />
-        <!-- Exclude the local Room database file from device transfer (it has its own sync) -->
-        <exclude domain="database" path="k53_pass_offline.db" />
-        <exclude domain="database" path="k53_pass_offline.db-journal" />
-        <exclude domain="database" path="k53_pass_offline.db-shm" />
-        <exclude domain="database" path="k53_pass_offline.db-wal" />
     </device-transfer>
 </data-extraction-rules>

@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Legacy auto-backup rules (API < 31). Every `<exclude>` must live inside an included path,
+  otherwise lintVitalRelease fails the release build with FullBackupContent errors.
+  Progress, bookings and sign mastery all live in the Room database, so it is included here.
+-->
 <full-backup-content>
-    <!-- Include all shared preferences and databases for backup -->
-    <include domain="sharedpref" path="." />
     <include domain="database" path="." />
-    <!-- Exclude sensitive data if any -->
-    <exclude domain="sharedpref" path="device.xml" />
-    <!-- Exclude the local Room database file from auto backup (it has its own sync) -->
-    <exclude domain="database" path="k53_pass_offline.db" />
-    <exclude domain="database" path="k53_pass_offline.db-journal" />
-    <exclude domain="database" path="k53_pass_offline.db-shm" />
-    <exclude domain="database" path="k53_pass_offline.db-wal" />
+    <include domain="sharedpref" path="." />
 </full-backup-content>
