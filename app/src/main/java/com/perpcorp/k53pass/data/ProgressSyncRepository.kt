@@ -562,13 +562,15 @@ class ProgressSyncRepository(
         return try {
             requireUserId(userId)
             require(bookingId.matches(Regex("^[a-zA-Z0-9_\\-]+$"))) { "Invalid booking ID." }
+            // Keep the row queued for the offline-to-cloud backfill until Firestore actually
+            // acknowledges the cancellation, otherwise a network failure would silently drop it.
             localDao.updateBookingStatus(
                 id = bookingId,
                 status = BookingStatus.CANCELLED.wireValue,
                 updatedAtMillis = System.currentTimeMillis(),
-                synced = true
+                synced = false
             )
-            withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
+            val cancelledInCloud = withTimeoutOrNull(CLOUD_TIMEOUT_MS) {
                 db.collection("users")
                     .document(userId)
                     .collection("bookings")
@@ -580,6 +582,10 @@ class ProgressSyncRepository(
                         )
                     )
                     .await()
+                true
+            } ?: false
+            if (cancelledInCloud) {
+                localDao.markBookingSynced(bookingId)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

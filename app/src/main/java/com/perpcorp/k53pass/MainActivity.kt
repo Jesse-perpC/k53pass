@@ -1,5 +1,6 @@
 package com.perpcorp.k53pass
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -73,25 +74,35 @@ import com.perpcorp.k53pass.ui.screens.TestsHubScreen
 import com.perpcorp.k53pass.ui.theme.K53PassTheme
 import com.perpcorp.k53pass.viewmodel.DashboardViewModel
 import com.perpcorp.k53pass.viewmodel.PracticeSessionViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
+/**
+ * Initialises Firebase and returns a usable [FirebaseAuth], or `null` when the build carries no
+ * Firebase configuration (no bundled `google-services.json`, e.g. CI or a fully offline build).
+ *
+ * Calling `Firebase.auth` without a default [FirebaseApp] throws, so the app must degrade to the
+ * offline-only experience instead of crashing during Activity creation.
+ */
+private fun initializeFirebaseAuth(context: Context): FirebaseAuth? = runCatching {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        FirebaseApp.initializeApp(context) ?: return@runCatching null
+    }
+    FirebaseAuth.getInstance()
+}.getOrNull()
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (FirebaseApp.getApps(this).isEmpty()) {
-            FirebaseApp.initializeApp(this)
-        }
+        val firebaseAuth = initializeFirebaseAuth(this)
         enableEdgeToEdge()
         setContent {
             K53PassTheme {
-                K53AppRoot()
+                K53AppRoot(auth = firebaseAuth)
             }
         }
     }
@@ -119,7 +130,18 @@ private enum class MainTab(
 }
 
 @Composable
-fun K53AppRoot(auth: FirebaseAuth = Firebase.auth) {
+fun K53AppRoot(auth: FirebaseAuth?) {
+    if (auth == null) {
+        // No Firebase configuration in this build: run entirely offline with no sign-in entry point.
+        MainAppContent(
+            currentUserId = null,
+            userDisplayName = "",
+            userEmail = "",
+            onOpenOptionalSignIn = {},
+            onSignOut = {}
+        )
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }

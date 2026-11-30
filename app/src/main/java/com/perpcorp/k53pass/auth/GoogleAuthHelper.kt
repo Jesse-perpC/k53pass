@@ -46,6 +46,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * Resolves the OAuth web client id that the Google Services Gradle plugin normally emits as
+ * `R.string.default_web_client_id`.
+ *
+ * The id is looked up by name at runtime instead of through a generated `R` field so the project
+ * still compiles when no `google-services.json` is bundled (CI builds, offline/OSS builds). When
+ * the resource is absent every sign-in entry point degrades to the offline experience instead of
+ * crashing the build or the app.
+ */
+private fun resolveWebClientId(context: Context): String? = runCatching {
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (resId == 0) null else context.getString(resId)
+}.getOrNull()?.takeIf { it.isNotBlank() }
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -53,13 +71,11 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    if (runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -161,10 +177,8 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+    val clientId = resolveWebClientId(context) ?: run {
+        onAuthError("Google Sign-In is unavailable: no Firebase configuration is bundled with this build.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -206,7 +220,9 @@ fun signOut(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                // A build without Firebase configuration has no default app; sign-out must not throw.
+                runCatching { Firebase.auth.signOut() }
+                    .onFailure { Log.w("Auth", "Firebase sign-out skipped: ${it.message}") }
                 onSignOutComplete()
             }
         }

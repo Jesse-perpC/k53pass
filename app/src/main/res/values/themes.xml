@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+    <!--
+      Compose owns the real theming (K53PassTheme). This platform theme only supplies the window
+      decoration before the first frame, so it must exist in the Android framework (android: prefix).
+      A `Theme.Material3.*` name would not resolve here: Material 3 XML themes ship with the
+      com.google.android.material library, which this Compose-only app does not depend on.
+    -->
+    <style name="Theme.K53Pass" parent="android:Theme.DeviceDefault.NoActionBar" />
 </resources>
