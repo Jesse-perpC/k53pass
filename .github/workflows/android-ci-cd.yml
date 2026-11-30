@@ -168,6 +168,15 @@ jobs:
             ${{ steps.package_apk.outputs.sha_path }}
           retention-days: 30
 
+      - name: Create and push release tag
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          TAG="v${{ steps.version.outputs.version_name }}-vc${{ steps.version.outputs.version_code }}"
+          git tag -f "$TAG"
+          git push origin "$TAG" || echo "Tag push skipped or tag already exists"
+
       - name: Publish GitHub Release on push
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
@@ -177,6 +186,7 @@ jobs:
           name: K53 Pass v${{ steps.version.outputs.version_name }} (Build ${{ steps.version.outputs.version_code }})
           prerelease: ${{ github.ref_name != 'main' && github.ref_name != 'master' }}
           generate_release_notes: true
+          allow_upload_to_existing_tag: true
           fail_on_unmatched_files: true
           body: |
             Automated signed Release APK for **K53 Pass** (`com.perpcorp.k53pass`).

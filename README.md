@@ -10,6 +10,10 @@
 
 **Offline-first South African K53 Learner's Licence prep app with randomized 68-question mock exams, instant-feedback topic quizzes, 32 custom vector SARTSM road sign flashcards, Room persistence, and optional Google Sign-In cloud backup.**
 
+<p align="center">
+  <img src="app/src/main/res/drawable/img_k53_emblem_banner.jpg" alt="K53 Pass Emblem Banner" width="100%" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"/>
+</p>
+
 [Quick Navigation](#-interactive-explorer) • [Try a Mini K53 Quiz](#-interactive-k53-mini-quiz-try-right-here) • [Architecture](#-architecture--data-flow) • [Build & CI/CD](#-cicd-pipeline--release-apk)
 
 </div>

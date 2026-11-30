@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.perpcorp.k53pass.model.K53Section
 import com.perpcorp.k53pass.model.UiState
 import com.perpcorp.k53pass.model.VehicleCode
+import com.perpcorp.k53pass.ui.components.InteractiveK53LogoCard
 import com.perpcorp.k53pass.ui.components.SectionReadinessRow
 import com.perpcorp.k53pass.ui.components.VehicleCodeSelector
 import com.perpcorp.k53pass.viewmodel.DashboardSummary
@@ -180,6 +181,11 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+
+                // Interactive Logo & Graphics Card
+                item {
+                    InteractiveK53LogoCard()
                 }
 
                 // Vehicle Class Selector

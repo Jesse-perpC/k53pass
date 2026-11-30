@@ -26,10 +26,12 @@ class MainActivityRenderTest {
     @Test
     fun mainActivity_launchesDirectlyIntoOfflineHomeAndSupportsPracticeBookingAndOptionalSignIn() {
         composeRule.waitUntil(timeoutMillis = 15_000) {
-            composeRule.onAllNodesWithText("Official K53 Mock Exam").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Offline Ready").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Official K53 Mock Exam").assertIsDisplayed()
         composeRule.onNodeWithText("Offline Ready").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_lazy_column")
+            .performScrollToNode(hasText("Official K53 Mock Exam"))
+        composeRule.onNodeWithText("Official K53 Mock Exam").assertIsDisplayed()
 
         // Navigate to Flashcards tab offline and mark a sign mastered
         composeRule.onNodeWithTag("nav_signs").performClick()
